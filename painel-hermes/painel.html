@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Hermes - Upload e Gestão</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body class="bg-gray-100 min-h-screen p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto space-y-8">
+        <div class="bg-white p-8 rounded-xl shadow-lg max-w-md mx-auto">
+            <div class="text-center mb-6">
+                <h1 class="text-2xl font-bold text-[#1e3a8a]">Painel Administrativo</h1>
+                <p class="text-gray-500 text-sm mt-1">Gestão de fotos da Hermes Construções</p>
+            </div>
+
+            <form id="formUpload" class="space-y-6">
+                <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:bg-gray-50 transition">
+                    <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-3"></i><br>
+                    <input type="file" id="fotoInput" name="fotoObra" accept="image/*" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-[#1e3a8a] hover:file:bg-blue-100 cursor-pointer" required>
+                </div>
+                <button type="submit" class="w-full bg-[#f97316] text-white font-bold py-3 px-4 rounded-md hover:bg-orange-600 transition shadow-md">
+                    Enviar Foto
+                </button>
+            </form>
+            <div id="mensagem" class="mt-4 text-center font-medium hidden"></div>
+        </div>
+
+        <div class="bg-white p-8 rounded-xl shadow-lg">
+            <h2 class="text-xl font-bold text-[#1e3a8a] mb-6 border-b pb-2">Fotos Atuais do Portfólio</h2>
+            <div id="galeriaFotos" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <p class="text-gray-500 col-span-full text-center">Carregando...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('formUpload');
+        const mensagemDiv = document.getElementById('mensagem');
+        const galeriaFotos = document.getElementById('galeriaFotos');
+
+        // Função para carregar as imagens do Node.js
+        async function carregarImagens() {
+            try {
+                // Tenta puxar as imagens do servidor
+                const resposta = await fetch('http://localhost:3000/api/imagens').catch(() => null);
+                
+                // Se resposta for null, o fetch falhou (provavelmente o servidor Node tá desligado)
+                if (!resposta) {
+                    galeriaFotos.innerHTML = '<p class="text-red-500 col-span-full text-center font-bold">⚠️ O servidor Node.js está desligado! Abra o terminal na pasta painel-hermes e rode: node server.js</p>';
+                    return;
+                }
+
+                if (!resposta.ok) {
+                    galeriaFotos.innerHTML = `<p class="text-red-500 col-span-full text-center font-bold">⚠️ Erro no servidor: ${resposta.statusText}</p>`;
+                    return;
+                }
+
+                const arquivos = await resposta.json();
+                
+                galeriaFotos.innerHTML = ''; // Limpa o "Carregando..."
+
+                if(arquivos.length === 0) {
+                    galeriaFotos.innerHTML = '<p class="text-gray-400 col-span-full text-center">A pasta do portfólio está vazia.</p>';
+                    return;
+                }
+
+                // Cria as imagens na tela
+                arquivos.forEach(arquivo => {
+                    // Só mostra se for imagem real (.jpg, .jpeg, .png, etc)
+                    if(arquivo.match(/\.(jpeg|jpg|png|gif)$/i)) {
+                        const div = document.createElement('div');
+                        div.className = 'relative group rounded-lg overflow-hidden shadow border border-gray-200';
+                        div.innerHTML = `
+                            <img src="http://localhost:3000/portfolio/${arquivo}" class="w-full h-40 object-cover transform group-hover:scale-105 transition duration-300" title="${arquivo}">
+                            <button onclick="deletarImagem('${arquivo}')" class="absolute top-2 right-2 bg-red-600 text-white w-8 h-8 rounded-full opacity-0 group-hover:opacity-100 transition duration-200 shadow-lg hover:bg-red-700 flex items-center justify-center">
+                                <i class="fas fa-trash-alt text-sm"></i>
+                            </button>
+                        `;
+                        galeriaFotos.appendChild(div);
+                    }
+                });
+            } catch (erro) {
+                console.error("Erro ao carregar imagens:", erro);
+                galeriaFotos.innerHTML = '<p class="text-red-500 col-span-full text-center font-bold">⚠️ Erro desconhecido no painel. Aperte F12 e veja o Console.</p>';
+            }
+        }
+
+        // Função de deletar
+        async function deletarImagem(nomeArquivo) {
+            if (!confirm(`Atenção: Apagar a foto "${nomeArquivo}" vai removê-la da pasta do seu site definitivamente. Continuar?`)) return;
+
+            try {
+                const resposta = await fetch(`http://localhost:3000/api/imagens/${nomeArquivo}`, {
+                    method: 'DELETE'
+                });
+                
+                if (resposta.ok) {
+                    carregarImagens();
+                } else {
+                    alert('Erro ao apagar a imagem.');
+                }
+            } catch (erro) {
+                console.error("Erro ao deletar:", erro);
+            }
+        }
+
+        // Função de Upload
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const arquivo = document.getElementById('fotoInput').files[0];
+            if (!arquivo) return;
+
+            const formData = new FormData();
+            formData.append('fotoObra', arquivo);
+
+            mensagemDiv.classList.remove('hidden');
+            mensagemDiv.className = 'mt-4 text-center font-medium text-blue-600';
+            mensagemDiv.innerText = 'Enviando foto...';
+
+            try {
+                const response = await fetch('http://localhost:3000/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    mensagemDiv.className = 'mt-4 text-center font-medium text-green-600';
+                    mensagemDiv.innerText = data.mensagem;
+                    form.reset();
+                    carregarImagens(); // Atualiza as fotos embaixo
+                    setTimeout(() => { mensagemDiv.classList.add('hidden'); }, 3000);
+                } else {
+                    throw new Error(data.erro);
+                }
+            } catch (error) {
+                mensagemDiv.className = 'mt-4 text-center font-medium text-red-600';
+                mensagemDiv.innerText = `Erro: ${error.message}`;
+            }
+        });
+
+        // Tenta carregar as fotos assim que a tela abre
+        carregarImagens();
+    </script>
+</body>
+</html>
